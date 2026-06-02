@@ -1,0 +1,19 @@
+{
+  "name": "maintenance-tracker-appium",
+  "version": "1.0.0",
+  "description": "Appium E2E tests for Maintenance Tracker iOS app",
+  "scripts": {
+    "test": "mocha tests/**/*.js --timeout 600000",
+    "test:oil": "mocha tests/car-oil-change.test.js --timeout 600000",
+    "test:oil:ci": "mkdir -p reports && mocha tests/car-oil-change.test.js --timeout 600000 --reporter mocha-junit-reporter --reporter-options mochaFile=reports/junit.xml",
+    "appium": "appium",
+    "driver:install": "appium driver install xcuitest"
+  },
+  "devDependencies": {
+    "appium": "^2.19.0",
+    "appium-xcuitest-driver": "^9.2.0",
+    "mocha": "^11.1.0",
+    "mocha-junit-reporter": "^2.2.1",
+    "webdriverio": "^9.12.0"
+  }
+}

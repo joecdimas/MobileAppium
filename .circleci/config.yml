@@ -1,0 +1,106 @@
+# CircleCI: Appium E2E for Maintenance Tracker (car oil change flow)
+# Repository layout expected at repo root:
+#   AppiumDemo/
+#   iOS App/MaintenanceTracker/
+version: 2.1
+
+jobs:
+  car-oil-change-e2e:
+    macos:
+      xcode: "26.4.0"
+    resource_class: m4pro.medium
+    environment:
+      APPIUM_DIR: AppiumDemo
+      IOS_PROJECT: "iOS App/MaintenanceTracker"
+      APPIUM_HOST: "127.0.0.1"
+      APPIUM_PORT: "4723"
+      WDIO_LOG_LEVEL: "warn"
+      SHOW_XCODE_LOG: "false"
+    steps:
+      - checkout
+
+      - run:
+          name: Resolve simulator device and iOS version
+          command: AppiumDemo/scripts/ci-detect-simulator.sh
+
+      - run:
+          name: Boot iOS simulator
+          command: AppiumDemo/scripts/ci-boot-simulator.sh
+
+      - run:
+          name: Build iOS app for simulator
+          command: |
+            set -eo pipefail
+            cd "${IOS_PROJECT}"
+            xcodebuild \
+              -scheme MaintenanceTracker \
+              -destination "platform=iOS Simulator,name=${IOS_DEVICE_NAME}" \
+              -derivedDataPath "${PWD}/DerivedData" \
+              CODE_SIGNING_ALLOWED=NO \
+              build
+
+      - run:
+          name: Install Node dependencies and Appium driver
+          command: |
+            set -eo pipefail
+            cd "${APPIUM_DIR}"
+            npm ci
+            npx appium driver install xcuitest 2>/dev/null || true
+
+      - run:
+          name: Start Appium server
+          background: true
+          command: |
+            cd "${APPIUM_DIR}"
+            npx appium --relaxed-security --log appium.log
+
+      - run:
+          name: Wait for Appium to be ready
+          command: |
+            set -eo pipefail
+            for i in $(seq 1 60); do
+              if curl -sf "http://${APPIUM_HOST}:${APPIUM_PORT}/status" >/dev/null; then
+                echo "Appium is ready"
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "Appium did not become ready in time"
+            exit 1
+
+      - run:
+          name: Run car oil change Appium test
+          command: |
+            set -eo pipefail
+            cd "${APPIUM_DIR}"
+            export APP_PATH="${CIRCLE_WORKING_DIRECTORY}/${IOS_PROJECT}/DerivedData/Build/Products/Debug-iphonesimulator/MaintenanceTracker.app"
+            mkdir -p reports
+            npm run test:oil:ci
+          no_output_timeout: 25m
+
+      - run:
+          name: Write human-readable test summary
+          command: |
+            cd "${APPIUM_DIR}"
+            node scripts/ci-write-summary.js
+          when: always
+
+      - store_test_results:
+          path: AppiumDemo/reports
+
+      - store_artifacts:
+          path: AppiumDemo/reports
+          destination: test-reports
+
+      - store_artifacts:
+          path: AppiumDemo/appium.log
+          destination: appium-logs
+          when: always
+
+workflows:
+  appium-ios:
+    jobs:
+      - car-oil-change-e2e:
+          filters:
+            branches:
+              only: /.*/
